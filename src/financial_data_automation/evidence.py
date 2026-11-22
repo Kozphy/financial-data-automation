@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -45,10 +45,16 @@ def build_success_evidence(
     invalid_amounts: int,
     quality_score: float,
     outputs: list[str],
+    input_parseable_amount_total: str,
+    clean_amount_total: str,
+    rejected_amount_total: str,
+    reconciliation_variance: str,
+    unparseable_amount_rows: int,
+    currencies: list[str] | None = None,
 ) -> dict[str, Any]:
     """Build a success audit record."""
     return {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "run_id": run_id,
         "input_file": sanitize_input_name(input_file),
         "input_rows": input_rows,
@@ -59,6 +65,12 @@ def build_success_evidence(
         "invalid_amounts": invalid_amounts,
         "quality_score": quality_score,
         "outputs": outputs,
+        "input_parseable_amount_total": input_parseable_amount_total,
+        "clean_amount_total": clean_amount_total,
+        "rejected_amount_total": rejected_amount_total,
+        "reconciliation_variance": reconciliation_variance,
+        "unparseable_amount_rows": unparseable_amount_rows,
+        "currencies": currencies or [],
         "status": "success",
     }
 
@@ -71,7 +83,7 @@ def build_failure_evidence(
 ) -> dict[str, Any]:
     """Build a failure audit record without sensitive path details."""
     record: dict[str, Any] = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "run_id": run_id,
         "status": "failed",
         "error_type": type(error).__name__,

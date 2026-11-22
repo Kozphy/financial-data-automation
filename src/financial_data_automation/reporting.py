@@ -7,6 +7,8 @@ from typing import Any
 
 import pandas as pd
 
+from financial_data_automation.money import neutralize_formula
+
 
 def write_reports(
     cleaned_df: pd.DataFrame,
@@ -29,11 +31,14 @@ def write_reports(
     summary_path = out / "financial_summary.xlsx"
     quality_path = out / "quality_report.csv"
 
-    cleaned_df.to_excel(cleaned_path, index=False)
-    rejected_df.to_excel(rejected_path, index=False)
+    cleaned_export = cleaned_df.map(lambda value: neutralize_formula(value))
+    rejected_export = rejected_df.map(lambda value: neutralize_formula(value))
+
+    cleaned_export.to_excel(cleaned_path, index=False)
+    rejected_export.to_excel(rejected_path, index=False)
 
     summary_df = pd.DataFrame([summary])
-    quality_df = pd.DataFrame(quality_rows)
+    quality_df = pd.DataFrame(quality_rows).map(neutralize_formula)
     with pd.ExcelWriter(summary_path, engine="openpyxl") as writer:
         summary_df.to_excel(writer, sheet_name="summary", index=False)
         monthly_df.to_excel(writer, sheet_name="monthly", index=False)

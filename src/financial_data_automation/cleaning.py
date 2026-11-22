@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import pandas as pd
 
+from financial_data_automation.money import money_value, to_decimal
 from financial_data_automation.validation import REQUIRED_COLUMNS
 
 
 def _normalize_strings(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
     for col in out.select_dtypes(include=["object", "string"]).columns:
-        out[col] = out[col].map(
-            lambda v: v.strip() if isinstance(v, str) else v
-        )
+        out[col] = out[col].map(lambda v: v.strip() if isinstance(v, str) else v)
     return out
 
 
@@ -71,6 +70,23 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         part["reject_reason"] = "invalid_amount"
         rejected_parts.append(part)
         working = working.loc[~invalid_amount].copy()
+
+    quantity_price_mask = pd.Series(False, index=working.index)
+    if {"quantity", "unit_price", "amount"}.issubset(working.columns):
+        for index, row in working.iterrows():
+            quantity = to_decimal(row["quantity"])
+            unit_price = to_decimal(row["unit_price"])
+            amount = money_value(row["amount"])
+            if quantity is None or unit_price is None or amount is None:
+                continue
+            expected = money_value(quantity * unit_price)
+            if expected != amount:
+                quantity_price_mask.loc[index] = True
+    if quantity_price_mask.any():
+        part = working.loc[quantity_price_mask].copy()
+        part["reject_reason"] = "inconsistent_quantity_price"
+        rejected_parts.append(part)
+        working = working.loc[~quantity_price_mask].copy()
 
     missing_description = working["description"].isna() | (
         working["description"].astype(str).str.strip() == ""

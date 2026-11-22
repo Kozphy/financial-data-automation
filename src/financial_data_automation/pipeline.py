@@ -18,6 +18,7 @@ from financial_data_automation.evidence import (
     new_run_id,
 )
 from financial_data_automation.ingestion import load_data
+from financial_data_automation.money import decimal_sum
 from financial_data_automation.reporting import verify_outputs, write_reports
 from financial_data_automation.validation import validate_schema
 
@@ -46,25 +47,51 @@ def run_pipeline(
         JSONL audit log path. Defaults to ``evidence/audit.jsonl``.
     """
     root = _project_root()
-    out_dir = Path(output_dir) if output_dir is not None else root / "data" / "processed"
+    out_dir = (
+        Path(output_dir) if output_dir is not None else root / "data" / "processed"
+    )
     evidence_file = (
-        Path(evidence_path) if evidence_path is not None else root / "evidence" / "audit.jsonl"
+        Path(evidence_path)
+        if evidence_path is not None
+        else root / "evidence" / "audit.jsonl"
     )
     run_id = new_run_id()
 
     try:
         raw = load_data(input_path)
-        input_rows = int(len(raw))
+        input_rows = len(raw)
 
         validation = validate_schema(raw)
         if validation["missing_columns"]:
             raise ValueError(
-                "Missing required columns: "
-                + ", ".join(validation["missing_columns"])
+                "Missing required columns: " + ", ".join(validation["missing_columns"])
             )
 
         coerced = validation["coerced_frame"]
         cleaned, rejected = clean_data(coerced)
+
+        if "currency" in raw.columns:
+            currencies = sorted(
+                str(value).strip().upper()
+                for value in raw["currency"].dropna().unique()
+                if str(value).strip()
+            )
+            if len(currencies) > 1:
+                raise ValueError(
+                    "Mixed-currency input is blocked; group or convert to one currency "
+                    f"(observed: {', '.join(currencies)})"
+                )
+
+        input_total = decimal_sum(raw["amount"].tolist())
+        clean_total = decimal_sum(cleaned["amount"].tolist())
+        rejected_total = decimal_sum(rejected["amount"].tolist())
+        reconciliation_variance = input_total - clean_total - rejected_total
+        if reconciliation_variance != 0:
+            raise RuntimeError(
+                "Amount reconciliation failed: "
+                f"input={input_total} clean={clean_total} "
+                f"rejected={rejected_total} variance={reconciliation_variance}"
+            )
 
         # Quarantined duplicates: exact row copies and later duplicate transaction_ids.
         duplicate_reasons = {"exact_duplicate_row", "duplicate_transaction_id"}
@@ -76,7 +103,7 @@ def run_pipeline(
 
         summary = compute_financial_summary(cleaned)
         monthly = compute_monthly_totals(cleaned)
-        quality_score = compute_quality_score(input_rows, int(len(cleaned)))
+        quality_score = compute_quality_score(input_rows, len(cleaned))
 
         quality_rows = [
             {"check": "missing_columns", "value": len(validation["missing_columns"])},
@@ -86,8 +113,8 @@ def run_pipeline(
                 "check": "duplicate_transaction_ids_flagged",
                 "value": validation["duplicate_transaction_ids"],
             },
-            {"check": "rejected_rows", "value": int(len(rejected))},
-            {"check": "clean_rows", "value": int(len(cleaned))},
+            {"check": "rejected_rows", "value": len(rejected)},
+            {"check": "clean_rows", "value": len(cleaned)},
             {"check": "quality_score", "value": quality_score},
             {
                 "check": "inconsistent_quantity_price",
@@ -111,13 +138,27 @@ def run_pipeline(
             run_id=run_id,
             input_file=input_path,
             input_rows=input_rows,
-            clean_rows=int(len(cleaned)),
-            rejected_rows=int(len(rejected)),
+            clean_rows=len(cleaned),
+            rejected_rows=len(rejected),
             duplicates_removed=duplicates_removed,
             invalid_dates=int(validation["invalid_dates"]),
             invalid_amounts=int(validation["invalid_amounts"]),
             quality_score=quality_score,
             outputs=outputs,
+            input_parseable_amount_total=format(input_total, ".2f"),
+            clean_amount_total=format(clean_total, ".2f"),
+            rejected_amount_total=format(rejected_total, ".2f"),
+            reconciliation_variance=format(reconciliation_variance, ".2f"),
+            unparseable_amount_rows=int(validation["invalid_amounts"]),
+            currencies=(
+                sorted(
+                    str(value).strip().upper()
+                    for value in raw["currency"].dropna().unique()
+                    if str(value).strip()
+                )
+                if "currency" in raw.columns
+                else []
+            ),
         )
         append_evidence(evidence, evidence_file)
 
@@ -125,15 +166,13 @@ def run_pipeline(
             "status": "success",
             "run_id": run_id,
             "input_rows": input_rows,
-            "clean_rows": int(len(cleaned)),
-            "rejected_rows": int(len(rejected)),
+            "clean_rows": len(cleaned),
+            "rejected_rows": len(rejected),
             "quality_score": quality_score,
             "summary": summary,
             "outputs": [str(out_dir / name) for name in outputs],
             "output_names": outputs,
-            "validation": {
-                k: v for k, v in validation.items() if k != "coerced_frame"
-            },
+            "validation": {k: v for k, v in validation.items() if k != "coerced_frame"},
         }
     except Exception as exc:
         failure = build_failure_evidence(

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import pandas as pd
+
+from financial_data_automation.money import decimal_sum, money_value
 
 
 def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
@@ -18,30 +21,52 @@ def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
     if df.empty:
         summary: dict[str, Any] = {
             "record_count": 0,
-            "total_amount": 0.0,
+            "total_amount": "0.00",
             "average_amount": None,
             "minimum_amount": None,
             "maximum_amount": None,
+            "money_policy": "decimal-half-up",
         }
     else:
-        amounts = pd.to_numeric(df["amount"], errors="coerce")
+        amounts = [money_value(value) for value in df["amount"].tolist()]
+        valid_amounts = [amount for amount in amounts if amount is not None]
+        exact_total = decimal_sum(valid_amounts)
+        average = (
+            (exact_total / len(valid_amounts)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            if valid_amounts
+            else None
+        )
         summary = {
-            "record_count": int(len(df)),
-            "total_amount": float(amounts.sum()),
-            "average_amount": float(amounts.mean()),
-            "minimum_amount": float(amounts.min()),
-            "maximum_amount": float(amounts.max()),
+            "record_count": len(df),
+            "total_amount": format(exact_total, ".2f"),
+            "average_amount": format(average, ".2f") if average is not None else None,
+            "minimum_amount": format(min(valid_amounts), ".2f")
+            if valid_amounts
+            else None,
+            "maximum_amount": format(max(valid_amounts), ".2f")
+            if valid_amounts
+            else None,
+            "money_policy": "decimal-half-up",
         }
 
     if "cost" in df.columns and not df.empty:
-        cost = pd.to_numeric(df["cost"], errors="coerce")
-        amount = pd.to_numeric(df["amount"], errors="coerce")
-        # Do not invent cost=0 for missing values; only rows with both sides contribute.
-        usable = amount.notna() & cost.notna()
-        if usable.any():
-            gross_profit = float((amount[usable] - cost[usable]).sum())
-            summary["gross_profit"] = gross_profit
-            total_amount = float(amount[usable].sum())
+        usable_pairs = [
+            (money_value(amount), money_value(cost))
+            for amount, cost in zip(
+                df["amount"].tolist(), df["cost"].tolist(), strict=False
+            )
+        ]
+        usable_pairs = [
+            (amount, cost)
+            for amount, cost in usable_pairs
+            if amount is not None and cost is not None
+        ]
+        if usable_pairs:
+            gross_profit = decimal_sum(amount - cost for amount, cost in usable_pairs)
+            summary["gross_profit"] = format(gross_profit, ".2f")
+            total_amount = decimal_sum(amount for amount, _ in usable_pairs)
             if total_amount == 0:
                 summary["gross_margin"] = None
             else:
@@ -60,12 +85,21 @@ def compute_monthly_totals(df: pd.DataFrame) -> pd.DataFrame:
 
     working = df.copy()
     working["month"] = pd.to_datetime(working["date"]).dt.to_period("M").astype(str)
-    grouped = (
-        working.groupby("month", as_index=False)
-        .agg(total_amount=("amount", "sum"), record_count=("amount", "size"))
-        .sort_values("month")
-        .reset_index(drop=True)
-    )
+    rows: list[dict[str, Any]] = []
+    for month, group in working.groupby("month", sort=True):
+        exact = decimal_sum(group["amount"].tolist())
+        rows.append(
+            {
+                "month": str(month),
+                "total_amount": format(exact, ".2f"),
+                "record_count": len(group),
+            }
+        )
+    if not rows:
+        return pd.DataFrame(
+            columns=["month", "total_amount", "total_amount_exact", "record_count"]
+        )
+    grouped = pd.DataFrame(rows)
     return grouped
 
 

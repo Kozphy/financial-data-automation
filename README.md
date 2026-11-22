@@ -44,8 +44,11 @@ Audit Evidence
 - Cleaning that quarantines bad rows instead of silently dropping them
 - Financial summary metrics and optional monthly totals
 - Excel/CSV reporting under `data/processed/`
+- Money is rounded per row to cents with Decimal `ROUND_HALF_UP`; exact totals are emitted as fixed-two-decimal strings.
+- Mixed-currency inputs are rejected rather than combined. Invalid amount rows are excluded from reconciliation and counted explicitly.
+- Formula-like text is escaped in generated Excel and CSV reports.
 - Simple quality score: `clean_rows / input_rows` (documented formula; not a weighted model score)
-- Append-only JSONL audit evidence in `evidence/audit.jsonl` (`duplicates_removed` counts exact-row and duplicate-id rejects)
+- Append-only JSONL audit evidence in `evidence/audit.jsonl`, including parseable input, clean, rejected, and reconciliation amounts (`duplicates_removed` counts exact-row and duplicate-id rejects)
 - pytest coverage for core behaviors
 
 ## Quick start (Windows PowerShell)
