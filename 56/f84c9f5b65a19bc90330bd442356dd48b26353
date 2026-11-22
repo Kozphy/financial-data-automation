@@ -1,0 +1,59 @@
+src/financial_data_automation/evidence.py
+  s_f461b909396366::t_a3df84e215c215 49-51,53,69-71,73
+  s_f461b909396366::t_e835294768204e 48,52,68,72
+  s_f461b909396366::t_0d6a9afdba9635 7,57,86
+src/financial_data_automation/cleaning.py
+  s_f461b909396366::t_4979f227731370 7,76-84
+  s_f461b909396366::t_a3df84e215c215 74-75,85-90
+  s_f461b909396366::t_99b905e3186199 14
+src/financial_data_automation/pipeline.py
+  s_f461b909396366::t_a3df84e215c215 74-75,77-95,149-151,153-155,157-158,160-161
+  s_f461b909396366::t_e835294768204e 148,152
+  s_f461b909396366::t_4979f227731370 73,76
+  s_f461b909396366::t_8f5a40389ad23b 156,159
+  s_f461b909396366::t_5b87621143bee2 21,50-52,54-56,62,67,106,116-117,141-142,169-170,175
+tests/test_analytics.py
+  s_f461b909396366::t_4979f227731370 27-31,35-38
+  s_f461b909396366::t_8f5a40389ad23b 10,39-46
+  s_f461b909396366::t_61b0b693802e75 47-49
+  s_f461b909396366::t_41d0238e378370 50
+src/financial_data_automation/money.py
+  s_f461b909396366::t_4979f227731370 12,19-20,22-28,30,37,45
+  s_f461b909396366::t_a3df84e215c215 1-11,13-18,21,29,31-36,38-44,46-47
+  s_f461b909396366::t_8e8cfda5b7b4e4 48-49
+src/financial_data_automation/analytics.py
+  s_f461b909396366::t_4979f227731370 5,10-11,24,28,31-40,42-44,49-51,55-56
+  s_f461b909396366::t_a3df84e215c215 45
+  s_f461b909396366::t_53432876b76b6c 46-48
+  s_f461b909396366::t_34c3dbbbe00467 57-59
+  s_f461b909396366::t_d8ad7b04573cc9 60-69,88-102
+tests/test_money_controls.py
+  s_f461b909396366::t_f6914785ef0946 1-2,4-39,41,43-46,48-65
+  s_f461b909396366::t_0a821812aeccc2 3,78
+  s_f461b909396366::t_8f5a40389ad23b 66-77,79-85
+  s_f461b909396366::t_e835294768204e 42,47
+  s_f461b909396366::t_4979f227731370 40
+  s_f461b909396366::t_3f58aacd4e34af 86-88
+  s_f461b909396366::t_751911bfcd1283 89-97
+README.md
+  s_f461b909396366::t_27d4455caa4d4a 47-49,51
+src/financial_data_automation/reporting.py
+  s_f461b909396366::t_a3df84e215c215 10-11,34-38
+  s_f461b909396366::t_4979f227731370 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "56f84c9f5b65a19bc90330bd442356dd48b26353",
+  "prompts": {},
+  "sessions": {
+    "s_f461b909396366": {
+      "agent_id": {
+        "tool": "github-copilot-cli",
+        "id": "8aa21711-380d-4d8c-9d50-3c811e71275e",
+        "model": "unknown"
+      },
+      "human_author": "Zixsa <dbdf0147@gmail.com>"
+    }
+  }
+}
