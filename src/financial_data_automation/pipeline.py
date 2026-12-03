@@ -63,6 +63,7 @@ def run_pipeline(
     lang = normalize_language(language)
 
     try:
+        input_sha256 = sha256_file(input_path)
         raw = load_data(input_path)
         input_rows = int(len(raw))
         raw, mapping_report = map_columns(raw, mapping_path)
@@ -78,6 +79,7 @@ def run_pipeline(
 
         coerced = validation["coerced_frame"]
         cleaned, rejected = clean_data(coerced)
+        reconciliation = reconcile_amounts(coerced, cleaned, rejected)
 
         # Quarantined duplicates: exact row copies and later duplicate transaction_ids.
         duplicate_reasons = {"exact_duplicate_row", "duplicate_transaction_id"}
@@ -142,10 +144,15 @@ def run_pipeline(
             debit_credit_combined=bool(mapping_report["debit_credit_combined"]),
             mapping_file=str(mapping_path) if mapping_path else None,
         )
+        evidence["evidence_schema_version"] = "1.1"
+        evidence["input_sha256"] = input_sha256
+        evidence["output_sha256"] = hash_outputs(out_dir, outputs)
+        evidence["reconciliation"] = reconciliation
         append_evidence(evidence, evidence_file)
 
         return {
             "status": "success",
+            "reconciliation": reconciliation,
             "run_id": run_id,
             "input_rows": input_rows,
             "clean_rows": int(len(cleaned)),
@@ -166,5 +173,8 @@ def run_pipeline(
             input_file=input_path,
             error=exc,
         )
+        failure["evidence_schema_version"] = "1.1"
+        if input_sha256 is not None:
+            failure["input_sha256"] = input_sha256
         append_evidence(failure, evidence_file)
         raise
