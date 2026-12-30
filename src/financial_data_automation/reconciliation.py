@@ -6,6 +6,7 @@ upstream pandas floating-point parsing can already have lost precision.
 """
 from __future__ import annotations
 
+from collections import Counter
 from decimal import Decimal, InvalidOperation
 from typing import Any
 import pandas as pd
@@ -32,6 +33,23 @@ def _amounts(frame: pd.DataFrame) -> tuple[Decimal, int]:
     return total, unknown
 
 
+def _pairs(frame: pd.DataFrame, keyed: bool) -> Counter:
+    """Preserve multiplicity even when duplicate IDs are quarantined."""
+    pairs = Counter()
+    if keyed and len(frame) and "transaction_id" not in frame:
+        raise ValueError("Missing transaction_id in reconciliation output")
+    ids = frame["transaction_id"] if keyed and len(frame) else [None] * len(frame)
+    for key, raw in zip(ids, frame["amount"]):
+        try:
+            amount = Decimal(str(raw))
+        except (InvalidOperation, ValueError, TypeError):
+            amount = None
+        if amount is not None and not amount.is_finite():
+            amount = None
+        pairs[(None if pd.isna(key) else str(key).strip(), amount)] += 1
+    return pairs
+
+
 def reconcile_amounts(
     source: pd.DataFrame,
     cleaned: pd.DataFrame,
@@ -52,6 +70,9 @@ def reconcile_amounts(
     # Unknown source amounts remain quarantined, not silently assigned zero.
     if input_unknown != reject_unknown:
         raise ValueError("Unparseable source amounts were not fully quarantined")
+    keyed = "transaction_id" in source
+    if _pairs(source, keyed) != _pairs(cleaned, keyed) + _pairs(rejected, keyed):
+        raise ValueError("Transaction and amount pairs changed during reconciliation")
     return {
         "input_amount_total": str(input_total),
         "clean_amount_total": str(clean_total),
