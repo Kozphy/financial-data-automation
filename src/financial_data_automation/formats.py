@@ -12,6 +12,7 @@ Additional accepted forms:
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 import re
 from datetime import datetime
 from typing import Any
@@ -143,7 +144,13 @@ def parse_date_value(value: Any) -> pd.Timestamp:
 
 def parse_date_series(series: pd.Series) -> pd.Series:
     """Parse a date column. Index is preserved. Failures are NaT."""
-    values = [parse_date_value(value) for value in series.tolist()]
+    # Limit reuse to this column and deterministic date strings.
+    cached = lru_cache(maxsize=1024)(parse_date_value)
+    values = [
+        cached(value) if isinstance(value, str) and value[:1].isdigit()
+        else parse_date_value(value)
+        for value in series.tolist()
+    ]
     return pd.to_datetime(pd.Series(values, index=series.index), errors="coerce")
 
 

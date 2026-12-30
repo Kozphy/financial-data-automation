@@ -20,6 +20,23 @@ def _check_amounts(df: pd.DataFrame) -> None:
 
 
 
+def _safe_total(values: pd.Series) -> float:
+    """Avoid fixed-width integer wraparound and detect float overflow."""
+    try:
+        if pd.api.types.is_integer_dtype(values):
+            exact = sum(map(int, values))
+            total = float(exact)
+            if total != exact:
+                raise ValueError("Integer total loses precision in report")
+        else:
+            total = math.fsum(values)
+    except OverflowError as exc:
+        raise ValueError("Non-finite financial total") from exc
+    if not math.isfinite(total):
+        raise ValueError("Non-finite financial total")
+    return total
+
+
 def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
     """
     Compute core financial metrics from cleaned rows.
@@ -39,10 +56,11 @@ def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
         }
     else:
         amounts = pd.to_numeric(df["amount"], errors="coerce")
+        total = _safe_total(amounts)
         summary = {
             "record_count": int(len(df)),
-            "total_amount": float(amounts.sum()),
-            "average_amount": float(amounts.mean()),
+            "total_amount": total,
+            "average_amount": total / len(amounts),
             "minimum_amount": float(amounts.min()),
             "maximum_amount": float(amounts.max()),
         }
@@ -53,9 +71,23 @@ def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
         # Do not invent cost=0 for missing values; only rows with both sides contribute.
         usable = amount.notna() & cost.notna()
         if usable.any():
-            gross_profit = float((amount[usable] - cost[usable]).sum())
+            # Combine signed terms before rounding to preserve small profits.
+            revenue = amount[usable]
+            expense = cost[usable]
+            if all(pd.api.types.is_integer_dtype(v) for v in (revenue, expense)):
+                profit = sum(map(int, revenue)) - sum(map(int, expense))
+                gross_profit = float(profit)
+                if gross_profit != profit:
+                    raise ValueError("Integer profit loses precision in report")
+            else:
+                try:
+                    gross_profit = math.fsum(
+                        term for a, c in zip(revenue, expense) for term in (float(a), -float(c))
+                    )
+                except OverflowError as exc:
+                    raise ValueError("Non-finite gross profit") from exc
             summary["gross_profit"] = gross_profit
-            total_amount = float(amount[usable].sum())
+            total_amount = _safe_total(amount[usable])
             if total_amount == 0:
                 summary["gross_margin"] = None
             else:
@@ -79,7 +111,7 @@ def compute_monthly_totals(df: pd.DataFrame) -> pd.DataFrame:
     working["month"] = pd.to_datetime(working["date"]).dt.to_period("M").astype(str)
     grouped = (
         working.groupby("month", as_index=False)
-        .agg(total_amount=("amount", "sum"), record_count=("amount", "size"))
+        .agg(total_amount=("amount", _safe_total), record_count=("amount", "size"))
         .sort_values("month")
         .reset_index(drop=True)
     )
