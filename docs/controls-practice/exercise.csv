@@ -1,0 +1,11 @@
+id,currency,amount
+A,TWD,100
+A,TWD,100
+B,USD,12.25
+C,TWD,50
+C,TWD,75
+D,USD,-2.15
+E,TWD,Infinity
+F,TWD,0
+G,USD,0.10
+H,USD,0.20
