@@ -68,10 +68,13 @@ def test_pipeline_duplicates_removed_counts_both_kinds(tmp_path: Path) -> None:
         evidence_path=evidence,
     )
     record = json.loads(evidence.read_text(encoding="utf-8").strip().splitlines()[0])
-    # One exact duplicate of T1, plus the later T2 duplicate-id row.
-    assert result["clean_rows"] == 2
-    assert result["rejected_rows"] == 2
-    assert record["duplicates_removed"] == 2
+    # One exact copy of T1 plus both conflicting T2 rows.
+    assert result["clean_rows"] == 1
+    assert result["rejected_rows"] == 3
+    assert record["duplicates_removed"] == 3
+    assert result["summary"]["total_amount"] == 10.0
+    rows = pd.read_excel(output_dir / "rejected_rows.xlsx")
+    assert (rows["reject_reason"] == "conflicting_transaction_id").sum() == 2
 
 
 def test_pipeline_failure_writes_evidence(tmp_path: Path) -> None:

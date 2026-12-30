@@ -79,8 +79,8 @@ def run_pipeline(
         coerced = validation["coerced_frame"]
         cleaned, rejected = clean_data(coerced)
 
-        # Quarantined duplicates: exact row copies and later duplicate transaction_ids.
-        duplicate_reasons = {"exact_duplicate_row", "duplicate_transaction_id"}
+        # Count all excluded copies and conflict-group members.
+        duplicate_reasons = {"exact_duplicate_row", "conflicting_transaction_id"}
         duplicates_removed = (
             int(rejected["reject_reason"].isin(duplicate_reasons).sum())
             if not rejected.empty

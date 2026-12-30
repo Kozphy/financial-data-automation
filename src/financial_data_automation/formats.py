@@ -37,7 +37,7 @@ _CJK_YMD = re.compile(
     r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?\s*$"
 )
 _CURRENCY_RE = re.compile(
-    r"NT\$|US\$|HK\$|NTD|TWD|USD|RMB|CNY|JPY|EUR|元|圓",
+    r"NT\$|US\$|HK\$|NTD|TWD|USD|HKD|RMB|CNY|JPY|EUR|元|圓",
     re.IGNORECASE,
 )
 
@@ -158,6 +158,44 @@ def _is_missing_amount(value: Any) -> bool:
         return False
 
 
+def _compact_amount_text(text: str) -> str:
+    """Scan the same tokens that parsing can strip, including spaced codes."""
+    return text.replace(",", "").replace(" ", "")
+
+
+def require_one_currency(frame: pd.DataFrame) -> None:
+    """Reject mixed units before stripping currency tags. Never infer an FX rate.
+
+    Unmarked amounts use the file unit. A currency column, if supplied, must
+    be complete. Bare $ and 元/圓 are ambiguous, not independent FX codes.
+    """
+    units: set[str] = set()
+    aliases = {"NT$": "TWD", "NTD": "TWD", "US$": "USD",
+               "HK$": "HKD", "RMB": "CNY"}
+
+    def add(token: str) -> None:
+        unit = aliases.get(token, token)
+        if not re.fullmatch(r"[A-Z]{3}", unit):
+            raise ValueError("Invalid currency declaration")
+        units.add(unit)
+        if len(units) > 1:
+            raise ValueError("Mixed currencies: separate the file by currency before reporting")
+
+    if "currency" in frame:
+        for value in frame["currency"].unique():
+            if pd.isna(value) or not str(value).strip():
+                raise ValueError("Missing currency declaration")
+            add(to_halfwidth(str(value)).strip().upper())
+    for field in ("amount", "unit_price", "cost", "debit", "credit"):
+        if field not in frame or pd.api.types.is_numeric_dtype(frame[field]):
+            continue
+        for raw in frame[field].dropna():
+            if isinstance(raw, str):
+                for token in _CURRENCY_RE.findall(_compact_amount_text(to_halfwidth(raw)).upper()):
+                    if token not in {"元", "圓"}:
+                        add(token)
+
+
 def parse_amount_value(value: Any) -> float:
     """
     Parse one amount cell.
@@ -169,7 +207,7 @@ def parse_amount_value(value: Any) -> float:
         return float("nan")
     if isinstance(value, (int, float)):
         number = float(value)
-        if math.isnan(number):
+        if not math.isfinite(number):
             return float("nan")
         return number
 
@@ -183,7 +221,7 @@ def parse_amount_value(value: Any) -> float:
         negative = True
         text = text[1:-1].strip()
 
-    text = text.replace(",", "").replace(" ", "")
+    text = _compact_amount_text(text)
     text = _CURRENCY_RE.sub("", text)
     text = text.replace("$", "").strip()
     while text.startswith("(") and text.endswith(")"):
@@ -204,6 +242,8 @@ def parse_amount_value(value: Any) -> float:
     try:
         number = float(text)
     except ValueError:
+        return float("nan")
+    if not math.isfinite(number):
         return float("nan")
     if negative:
         return -abs(number)

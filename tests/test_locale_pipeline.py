@@ -16,18 +16,18 @@ BANK_SAMPLE = ROOT / "data" / "sample" / "sample_bank_statement_zh_tw.csv"
 EN_SAMPLE = ROOT / "data" / "sample" / "sample_transactions.csv"
 
 
-def test_english_sample_counts_stay_the_same(tmp_path: Path) -> None:
+def test_english_sample_quarantines_conflicting_txn_002(tmp_path: Path) -> None:
     result = run_pipeline(
         EN_SAMPLE,
         output_dir=tmp_path / "out",
         evidence_path=tmp_path / "audit.jsonl",
     )
     assert result["input_rows"] == 9
-    assert result["clean_rows"] == 4
-    assert result["rejected_rows"] == 5
-    assert result["quality_score"] == round(4 / 9, 6)
+    assert result["clean_rows"] == 3
+    assert result["rejected_rows"] == 6
+    assert result["quality_score"] == round(3 / 9, 6)
     cleaned = pd.read_excel(tmp_path / "out" / "cleaned_data.xlsx")
-    assert "transaction_id" in cleaned.columns
+    assert set(cleaned["transaction_id"]) == {"TXN-001", "TXN-003", "TXN-007"}
     assert "交易編號" not in cleaned.columns
     record = json.loads((tmp_path / "audit.jsonl").read_text(encoding="utf-8").splitlines()[0])
     assert record["language"] == "en"

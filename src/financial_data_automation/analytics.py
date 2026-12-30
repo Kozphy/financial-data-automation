@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import pandas as pd
+
+from financial_data_automation.formats import require_one_currency
+
+
+def _check_amounts(df: pd.DataFrame) -> None:
+    require_one_currency(df)
+    for col in ("amount", "cost"):
+        if col in df:
+            values = df[col].dropna() if col == "cost" else df[col]
+            if not values.map(math.isfinite).all():
+                raise ValueError(f"Non-finite {col} in clean data")
+
 
 
 def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
@@ -15,6 +28,7 @@ def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
     Missing cost is not treated as zero. Margin denominator is that subset's
     total amount; returns None when the denominator is zero.
     """
+    _check_amounts(df)
     if df.empty:
         summary: dict[str, Any] = {
             "record_count": 0,
@@ -50,6 +64,8 @@ def compute_financial_summary(df: pd.DataFrame) -> dict[str, Any]:
             summary["gross_profit"] = None
             summary["gross_margin"] = None
 
+    if any(v is not None and not math.isfinite(v) for v in summary.values()):
+        raise ValueError("Non-finite financial summary")
     return summary
 
 
@@ -58,6 +74,7 @@ def compute_monthly_totals(df: pd.DataFrame) -> pd.DataFrame:
     if df.empty or "date" not in df.columns:
         return pd.DataFrame(columns=["month", "total_amount", "record_count"])
 
+    _check_amounts(df)
     working = df.copy()
     working["month"] = pd.to_datetime(working["date"]).dt.to_period("M").astype(str)
     grouped = (
@@ -66,6 +83,8 @@ def compute_monthly_totals(df: pd.DataFrame) -> pd.DataFrame:
         .sort_values("month")
         .reset_index(drop=True)
     )
+    if not grouped["total_amount"].map(math.isfinite).all():
+        raise ValueError("Non-finite monthly total")
     return grouped
 
 
