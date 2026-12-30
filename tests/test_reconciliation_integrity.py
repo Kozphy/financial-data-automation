@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -65,11 +66,21 @@ def test_pipeline_emits_reconciliation_and_sha256(tmp_path: Path) -> None:
     log = tmp_path / "audit.jsonl"
     result = run_pipeline(source, output_dir=out, evidence_path=log)
     record = json.loads(log.read_text(encoding="utf-8").splitlines()[0])
-    assert record["reconciliation"]["input_amount_total"] == "150"
-    assert record["reconciliation"]["clean_amount_total"] == "100"
-    assert record["reconciliation"]["rejected_amount_total"] == "50"
-    assert record["reconciliation"]["amount_variance"] == "0"
+    assert Decimal(record["reconciliation"]["input_amount_total"]) == Decimal("150")
+    assert Decimal(record["reconciliation"]["clean_amount_total"]) == Decimal("100")
+    assert Decimal(record["reconciliation"]["rejected_amount_total"]) == Decimal("50")
+    assert Decimal(record["reconciliation"]["amount_variance"]) == Decimal("0")
     assert record["input_sha256"] == sha256_file(source)
     assert record["output_sha256"]
     assert verify_hashes(out, record["output_sha256"]) == []
     assert result["reconciliation"] == record["reconciliation"]
+
+
+def test_missing_input_preserves_error_and_records_failure(tmp_path: Path) -> None:
+    log = tmp_path / "audit.jsonl"
+    with pytest.raises(FileNotFoundError):
+        run_pipeline(tmp_path / "missing.csv", output_dir=tmp_path / "out", evidence_path=log)
+    record = json.loads(log.read_text(encoding="utf-8"))
+    assert record["status"] == "failed"
+    assert record["error_type"] == "FileNotFoundError"
+    assert "input_sha256" not in record

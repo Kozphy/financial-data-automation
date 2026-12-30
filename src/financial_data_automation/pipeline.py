@@ -19,7 +19,9 @@ from financial_data_automation.evidence import (
 )
 from financial_data_automation.i18n import normalize_language
 from financial_data_automation.ingestion import load_data
+from financial_data_automation.integrity import hash_outputs, sha256_file
 from financial_data_automation.mapping import map_columns
+from financial_data_automation.reconciliation import reconcile_amounts
 from financial_data_automation.reporting import verify_outputs, write_reports
 from financial_data_automation.validation import validate_schema
 
@@ -61,6 +63,7 @@ def run_pipeline(
     )
     run_id = new_run_id()
     lang = normalize_language(language)
+    input_sha256 = None
 
     try:
         input_sha256 = sha256_file(input_path)
