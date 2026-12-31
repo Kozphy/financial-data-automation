@@ -45,7 +45,7 @@ def load_data(path: str | Path) -> pd.DataFrame:
     if suffix == ".csv":
         df = _read_csv(file_path)
     else:
-        df = pd.read_excel(file_path, engine="openpyxl")
+        df = pd.read_excel(file_path, dtype=object, engine="openpyxl")
 
     return normalize_column_names(df)
 
@@ -55,12 +55,12 @@ def _read_csv(file_path: Path) -> pd.DataFrame:
     with file_path.open("rb") as stream:
         raw = stream.read(4)
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return pd.read_csv(file_path, encoding="utf-16")
+        return pd.read_csv(file_path, dtype=str, encoding="utf-16")
 
     last_error: UnicodeDecodeError | None = None
     for encoding in ("utf-8-sig", "cp950"):
         try:
-            return pd.read_csv(file_path, encoding=encoding)
+            return pd.read_csv(file_path, dtype=str, encoding=encoding)
         except UnicodeDecodeError as exc:
             last_error = exc
     raise ValueError(
