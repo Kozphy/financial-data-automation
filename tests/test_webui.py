@@ -24,7 +24,9 @@ def test_app_shows_uploader_and_cleans_a_file() -> None:
     app.file_uploader[0].upload("sample_transactions.csv", SAMPLE.read_bytes()).run()
     app.button[0].click().run()
     assert not app.exception, app.exception
-    values = [str(metric.value) for metric in app.metric]
-    assert "9" in values
-    assert "4" in values
-    assert "5" in values
+    # Both conflicting TXN-002 rows are quarantined, regardless of row order.
+    metrics = {metric.label: str(metric.value) for metric in app.metric}
+    assert metrics["Input rows"] == "9"
+    assert metrics["Clean rows"] == "3"
+    assert metrics["Rejected rows"] == "6"
+    assert metrics["Quality score"] == "33.3%"

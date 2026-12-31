@@ -67,6 +67,7 @@ CHECK_LABELS_ZH: dict[str, str] = {
 
 REJECT_LABELS_ZH: dict[str, str] = {
     "exact_duplicate_row": "完全重複列",
+    "conflicting_transaction_id": "同一交易編號資料衝突，整組待覆核",
     "duplicate_transaction_id": "交易編號重複",
     "invalid_date": "日期無效",
     "invalid_amount": "金額無效",

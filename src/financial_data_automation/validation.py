@@ -6,7 +6,9 @@ from typing import Any
 
 import pandas as pd
 
-from financial_data_automation.formats import parse_amount_series, parse_date_series
+from financial_data_automation.formats import (
+    parse_amount_series, parse_date_series, require_one_currency,
+)
 
 REQUIRED_COLUMNS = ("transaction_id", "date", "description", "amount")
 NON_NEGATIVE_OPTIONAL = ("quantity", "unit_price", "cost")
@@ -47,6 +49,8 @@ def validate_schema(df: pd.DataFrame) -> dict[str, Any]:
     if missing_columns:
         return report
 
+    require_one_currency(working)
+
     # Completeness is measured on the pre-coercion values so it is not
     # inflated by validity failures that become NaT/NaN after parsing.
     report["null_required_fields"] = {
@@ -77,6 +81,8 @@ def validate_schema(df: pd.DataFrame) -> dict[str, Any]:
     for col in NON_NEGATIVE_OPTIONAL:
         if col in working.columns:
             numeric = parse_amount_series(working[col])
+            if (numeric.isna() & ~_missing_required_mask(working[col])).any():
+                raise ValueError(f"Invalid or non-finite optional number in {col}")
             working[col] = numeric
             negatives[col] = int((numeric.notna() & (numeric < 0)).sum())
     report["negative_optional_fields"] = negatives

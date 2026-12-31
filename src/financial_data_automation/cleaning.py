@@ -28,7 +28,18 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     working = _normalize_strings(df.copy())
     rejected_parts: list[pd.DataFrame] = []
 
-    # Exact duplicate rows (before uniqueness logic)
+    # Repeated copies of a single normalized row may collapse. Distinct
+    # versions of the same ID must all be quarantined, including copies.
+    if "transaction_id" in working.columns:
+        distinct = working.drop_duplicates()["transaction_id"].astype("string").str.strip()
+        conflicting = distinct[distinct.notna() & distinct.ne("") & distinct.duplicated(False)]
+        mask = working["transaction_id"].astype("string").str.strip().isin(conflicting)
+        if mask.any():
+            part = working.loc[mask].copy()
+            part["reject_reason"] = "conflicting_transaction_id"
+            rejected_parts.append(part)
+            working = working.loc[~mask].copy()
+
     exact_dup_mask = working.duplicated(keep="first")
     if exact_dup_mask.any():
         part = working.loc[exact_dup_mask].copy()
@@ -80,14 +91,6 @@ def clean_data(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         part["reject_reason"] = "missing_description"
         rejected_parts.append(part)
         working = working.loc[~missing_description].copy()
-
-    # Duplicate transaction_id: keep first, reject rest
-    dup_id = working["transaction_id"].duplicated(keep="first")
-    if dup_id.any():
-        part = working.loc[dup_id].copy()
-        part["reject_reason"] = "duplicate_transaction_id"
-        rejected_parts.append(part)
-        working = working.loc[~dup_id].copy()
 
     for col in ("quantity", "unit_price", "cost"):
         if col in working.columns:
