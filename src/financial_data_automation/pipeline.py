@@ -22,7 +22,7 @@ from financial_data_automation.ingestion import load_data
 from financial_data_automation.integrity import hash_outputs, sha256_file
 from financial_data_automation.mapping import map_columns
 from financial_data_automation.reconciliation import reconcile_amounts
-from financial_data_automation.reporting import verify_outputs, write_reports
+from financial_data_automation.reporting import verify_amounts, verify_outputs, write_reports
 from financial_data_automation.validation import validate_schema
 
 
@@ -38,6 +38,7 @@ def run_pipeline(
     evidence_path: str | Path | None = None,
     mapping_path: str | Path | None = None,
     language: str = "en",
+    verify_export_amounts: bool = False,
 ) -> dict[str, Any]:
     """
     Execute load → map columns → validate → clean → analyze → report → verify → evidence.
@@ -55,6 +56,9 @@ def run_pipeline(
         fields (columns ``source`` and ``target``).
     language:
         Report label language. ``en`` (default) or ``zh-TW``.
+    verify_export_amounts:
+        Reopen workbooks and check parsed transaction amounts and totals before
+        recording success. This does not recover precision lost at ingestion.
     """
     root = _project_root()
     out_dir = Path(output_dir) if output_dir is not None else root / "data" / "processed"
@@ -130,6 +134,9 @@ def run_pipeline(
         missing = verify_outputs(out_dir, outputs)
         if missing:
             raise RuntimeError(f"Missing expected outputs: {', '.join(missing)}")
+
+        if verify_export_amounts:
+            verify_amounts(out_dir, cleaned, rejected, reconciliation["clean_amount_total"], lang)
 
         evidence = build_success_evidence(
             run_id=run_id,

@@ -80,7 +80,10 @@ def review(inputs, destination, *, retry_read=False):
             seen[key] = row
             folder = destination / f"item-{index:03}"
             folder.mkdir()
-            result = run_pipeline(source, output_dir=folder, evidence_path=folder / "audit.jsonl")
+            result = run_pipeline(
+                source, output_dir=folder, evidence_path=folder / "audit.jsonl",
+                verify_export_amounts=True,
+            )
             row.update(check_run(source, digest, folder, result))
         except Exception as exc:
             # No raw values, filenames or error messages in the shareable summary.
