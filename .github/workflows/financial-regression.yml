@@ -2,7 +2,7 @@ name: Financial regression
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, 'fix/combined-controls-python312-rights']
   push:
     branches: [master]
 
