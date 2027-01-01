@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -91,3 +92,54 @@ def verify_outputs(output_dir: str | Path, expected_names: list[str]) -> list[st
     out = Path(output_dir)
     missing = [name for name in expected_names if not (out / name).exists()]
     return missing
+
+
+def verify_amounts(
+    output_dir: Path,
+    cleaned: pd.DataFrame,
+    rejected: pd.DataFrame,
+    clean_total: str,
+    language: Language,
+) -> None:
+    """Check stored Excel numbers before publishing successful audit evidence."""
+    labels = localize_frame(
+        pd.DataFrame(columns=["amount", "total_amount", "month", "transaction_id"]), language
+    )
+    amount, total, month, id_label = labels.columns
+
+    def read(name: str, sheet: int = 0) -> pd.DataFrame:
+        return pd.read_excel(output_dir / name, sheet_name=sheet, dtype=object,
+                             keep_default_na=False, engine="openpyxl")
+
+    def number(value: Any) -> Decimal:
+        if type(value) not in (int, float) or not Decimal(str(value)).is_finite():
+            raise ValueError("Missing or nonnumeric amount in Excel output")
+        return Decimal(str(value))
+
+    for name, frame in (("cleaned_data.xlsx", cleaned), ("rejected_rows.xlsx", rejected)):
+        stored = read(name)
+        if amount not in stored or len(stored) != len(frame):
+            raise ValueError(f"Invalid amount column or row count in {name}")
+        # A correct amount on the wrong (e.g. truncated) ID is not reconciled.
+        for row, (key, saved) in enumerate(zip(frame["transaction_id"], stored[id_label]), 2):
+            expected_id = "" if pd.isna(key) else str(key)
+            if str(saved) != expected_id:
+                raise ValueError(f"Excel transaction ID mismatch in {name} at row {row}")
+        for row, (expected, actual) in enumerate(zip(frame["amount"], stored[amount]), 2):
+            if pd.isna(expected) and frame is rejected and actual == "":
+                continue
+            if number(actual) != Decimal(str(expected)):
+                raise ValueError(f"Excel amount mismatch in {name} at row {row}")
+
+    summary = read("financial_summary.xlsx")
+    if len(summary) != 1 or number(summary.at[0, total]) != Decimal(clean_total):
+        raise ValueError("Excel summary amount mismatch")
+
+    monthly = read("financial_summary.xlsx", 1)
+    expected_totals: dict[str, Decimal] = {}
+    for date, value in zip(cleaned["date"], cleaned["amount"]):
+        key = pd.Timestamp(date).strftime("%Y-%m")
+        expected_totals[key] = expected_totals.get(key, Decimal(0)) + Decimal(str(value))
+    stored_totals = {str(k): number(v) for k, v in zip(monthly[month], monthly[total])}
+    if len(stored_totals) != len(monthly) or stored_totals != expected_totals:
+        raise ValueError("Excel monthly amount mismatch")

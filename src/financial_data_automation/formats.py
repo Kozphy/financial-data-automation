@@ -15,6 +15,7 @@ import math
 from functools import lru_cache
 import re
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import pandas as pd
@@ -208,53 +209,47 @@ def parse_amount_value(value: Any) -> float:
     Parse one amount cell.
 
     Accounting parentheses and a leading or trailing minus sign become negative.
-    Currency symbols and thousands separators are ignored. Blank cells are NaN.
+    Accept currency affixes and comma-separated thousands. Quarantine
+    ambiguous syntax or values that change on a decimal/float round trip.
     """
     if isinstance(value, bool) or _is_missing_amount(value):
         return float("nan")
-    if isinstance(value, (int, float)):
-        number = float(value)
-        if not math.isfinite(number):
-            return float("nan")
-        return number
+    if isinstance(value, float):
+        return value if math.isfinite(value) else float("nan")
 
     text = to_halfwidth(str(value)).strip()
     text = text.replace("\u2212", "-").replace("\u2013", "-")
     if text == "" or text.lower() in {"nan", "none", "null", "nat", "-"}:
         return float("nan")
 
-    negative = False
-    while text.startswith("(") and text.endswith(")"):
+    # Validate the numeric span before removing spaces or currency affixes.
+    # Currency detection separately scans compacted text for mixed units.
+    span = re.search(r"[0-9.,](?:.*[0-9.,])?", text, re.DOTALL)
+    if not span or not re.fullmatch(
+        r"(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?",
+        span.group(),
+    ):
+        return float("nan")
+    text = _CURRENCY_RE.sub("", _compact_amount_text(text)).replace("$", "")
+    negative = text.startswith("(") and text.endswith(")")
+    if negative:
+        text = text[1:-1]
+    elif text.startswith(("+", "-")):
+        negative = text.startswith("-")
+        text = text[1:]
+    elif text.endswith("-"):
         negative = True
-        text = text[1:-1].strip()
-
-    text = _compact_amount_text(text)
-    text = _CURRENCY_RE.sub("", text)
-    text = text.replace("$", "").strip()
-    while text.startswith("(") and text.endswith(")"):
-        negative = True
-        text = text[1:-1].strip()
-
-    if text.startswith("+"):
-        text = text[1:].strip()
-    if text.startswith("-"):
-        negative = True
-        text = text[1:].strip()
-    if text.endswith("-"):
-        negative = True
-        text = text[:-1].strip()
-    if text == "" or text == "-":
+        text = text[:-1]
+    if text != span.group().replace(",", ""):
         return float("nan")
 
     try:
         number = float(text)
-    except ValueError:
+        if not math.isfinite(number) or Decimal(str(number)) != Decimal(text):
+            return float("nan")
+    except (InvalidOperation, ValueError, OverflowError):
         return float("nan")
-    if not math.isfinite(number):
-        return float("nan")
-    if negative:
-        return -abs(number)
-    return number
+    return -number if negative else number
 
 
 def parse_amount_series(series: pd.Series) -> pd.Series:
