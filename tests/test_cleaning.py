@@ -29,3 +29,25 @@ def test_cleaning_returns_rejected_rows() -> None:
         "invalid_date",
         "invalid_amount",
     }
+
+
+def test_quarantine_preserves_units_order_and_repeated_index() -> None:
+    import warnings
+
+    frame = pd.DataFrame({
+        "transaction_id": ["A", "B", "C", "D", "D"],
+        "date": pd.to_datetime([None, "2026-01-01", "2026-01-02", "2026-01-03", "2026-01-03"]),
+        "description": ["first", "second", "keep", "dup", "dup"],
+        "amount": [1.0, float("nan"), 3.0, 4.0, 4.0],
+        "elapsed": pd.to_timedelta([None, 5, 6, 7, 7], unit="s"),
+    }, index=[8, 8, 9, 9, 9])
+    before = frame.copy()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DeprecationWarning)
+        clean, rejected = clean_data(frame)
+    pd.testing.assert_frame_equal(frame, before)
+    pd.testing.assert_frame_equal(clean, frame.iloc[[2, 3]].reset_index(drop=True))
+    pd.testing.assert_frame_equal(
+        rejected.drop(columns="reject_reason"), frame.iloc[[4, 0, 1]].reset_index(drop=True)
+    )
+    assert rejected["reject_reason"].tolist() == ["exact_duplicate_row", "invalid_date", "invalid_amount"]

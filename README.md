@@ -230,7 +230,27 @@ The script runs the pipeline into a temporary folder, so it does not touch `data
 
 有問題的列會另外存成檔案，並寫明剔除原因。每一輪執行都會附加到 `evidence/audit.jsonl`，不會覆寫舊紀錄。
 
+## Python compatibility
+
+The transaction pipeline supports Python 3.12 and later. It does not import
+NumPy Financial. The optional `finance-check` extra is for comparing reference
+calculations on Python 3.13+ only. On 3.12 its dependency marker resolves to
+an empty extra. Requesting that extra on 3.12 does not enable NumPy Financial.
+The core, UI and development dependency sets remain independent of that extra.
+
 ## License / data note
+
+All rights reserved. See [LICENSE](LICENSE) for the rights notice. Public
+visibility does not grant an open-source license. The rights provided by
+applicable law and GitHub's Terms of Service are preserved.
+
+Third-party packages are separately licensed. See the upstream notices for
+[pandas](https://github.com/pandas-dev/pandas/blob/main/LICENSE),
+[openpyxl](https://pypi.org/project/openpyxl/),
+[Streamlit](https://github.com/streamlit/streamlit/blob/develop/LICENSE),
+[pytest](https://github.com/pytest-dev/pytest/blob/main/LICENSE) and
+[NumPy Financial](https://github.com/numpy/numpy-financial/blob/main/LICENSE.txt).
+These references do not replace the notices supplied with those packages.
 
 Sample data is synthetic. Do not place real customer or account data in this repository.
 
