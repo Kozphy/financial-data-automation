@@ -102,8 +102,10 @@ def verify_amounts(
     language: Language,
 ) -> None:
     """Check stored Excel numbers before publishing successful audit evidence."""
-    labels = localize_frame(pd.DataFrame(columns=["amount", "total_amount", "month"]), language)
-    amount, total, month = labels.columns
+    labels = localize_frame(
+        pd.DataFrame(columns=["amount", "total_amount", "month", "transaction_id"]), language
+    )
+    amount, total, month, id_label = labels.columns
 
     def read(name: str, sheet: int = 0) -> pd.DataFrame:
         return pd.read_excel(output_dir / name, sheet_name=sheet, dtype=object,
@@ -118,6 +120,11 @@ def verify_amounts(
         stored = read(name)
         if amount not in stored or len(stored) != len(frame):
             raise ValueError(f"Invalid amount column or row count in {name}")
+        # A correct amount on the wrong (e.g. truncated) ID is not reconciled.
+        for row, (key, saved) in enumerate(zip(frame["transaction_id"], stored[id_label]), 2):
+            expected_id = "" if pd.isna(key) else str(key)
+            if str(saved) != expected_id:
+                raise ValueError(f"Excel transaction ID mismatch in {name} at row {row}")
         for row, (expected, actual) in enumerate(zip(frame["amount"], stored[amount]), 2):
             if pd.isna(expected) and frame is rejected and actual == "":
                 continue
